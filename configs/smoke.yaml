@@ -1,0 +1,46 @@
+# Fast end-to-end smoke / CI config on deterministic synthetic data
+project:
+  name: dermoscopy-mlops-smoke
+  mode: synthetic
+  seed: 42
+data:
+  is_synthetic: true
+  n_splits: 5
+  image_size: 64
+training:
+  model_name: tiny_cnn
+  pretrained: false
+  epochs: 2
+  batch_size: 16
+  learning_rate: 0.003
+ablation:
+  screen_folds: 2
+  confirm_folds: 2
+  leakage_seeds: [42, 43]
+  ensemble_bootstrap_samples: 100
+  experiments:
+    - name: tiny_cnn_ce
+      model_name: tiny_cnn
+      loss_name: ce
+      use_augmentation: false
+      use_multimodal: false
+      image_size: 64
+    - name: tiny_cnn_weighted_aug
+      model_name: tiny_cnn
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 64
+    - name: tiny_cnn_multimodal
+      model_name: tiny_cnn
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: true
+      image_size: 64
+evaluation:
+  bootstrap_samples: 100
+  mc_dropout_samples: 5
+  gradcam_per_bucket: 1
+deployment:
+  benchmark_warmup: 2
+  benchmark_iters: 10

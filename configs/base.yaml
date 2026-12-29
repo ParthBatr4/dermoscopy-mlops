@@ -1,0 +1,124 @@
+project:
+  name: dermoscopy-mlops
+  mode: synthetic
+  seed: 42
+  disclaimer: >-
+    RESEARCH PROJECT ONLY — NOT A MEDICAL DEVICE. Do not use predictions for
+    clinical diagnosis, treatment, or patient triage.
+
+data:
+  dataset_name: synthetic_ham10000_proxy
+  is_synthetic: true
+  metadata_csv: data/synthetic/metadata.csv
+  image_dir: data/synthetic/images
+  external_metadata_csv: data/synthetic/external_metadata.csv
+  external_image_dir: data/synthetic/external_images
+  manifests_dir: data/manifests
+  classes: ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"]
+  positive_class: mel
+  group_col: lesion_id
+  image_id_col: image_id
+  target_col: dx
+  forbidden_features: ["dx_type", "lesion_id", "image_id"]
+  tabular_numeric_cols: ["age"]
+  tabular_categorical_cols: ["sex", "localization"]
+  n_splits: 5
+  test_size: 0.2
+  image_size: 128
+
+preprocessing:
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  use_augmentation: true
+  horizontal_flip: true
+  vertical_flip: true
+  rotation_degrees: 20
+  color_jitter: 0.15
+
+training:
+  model_name: resnet18
+  pretrained: false
+  use_multimodal: false
+  loss_name: weighted_ce
+  focal_gamma: 2.0
+  epochs: 4
+  batch_size: 16
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  dropout: 0.2
+  num_workers: 0
+  amp: true
+  selection_metric: balanced_accuracy
+
+ablation:
+  screen_folds: 2
+  confirm_folds: 5
+  ensemble_bootstrap_samples: 500
+  leakage_seeds: [42, 43, 44]
+  experiments:
+    - name: baseline_resnet18_ce
+      model_name: resnet18
+      loss_name: ce
+      use_augmentation: false
+      use_multimodal: false
+      image_size: 128
+    - name: resnet18_weighted_ce_aug
+      model_name: resnet18
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 128
+    - name: resnet18_focal_aug
+      model_name: resnet18
+      loss_name: focal
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 128
+    - name: convnext_tiny_weighted_ce_aug
+      model_name: convnext_tiny
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 128
+    - name: swin_tiny_weighted_ce_aug
+      model_name: swin_tiny
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 128
+    - name: multimodal_resnet18_late_fusion
+      model_name: resnet18
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: true
+      image_size: 128
+
+panderm:
+  checkpoint_repo: SiyuanYan1/PanDerm
+  license: CC-BY-NC-4.0 / CC-BY-NC-ND-4.0 (non-commercial research only)
+  overlap_note: >-
+    Community reports (SiyuanYan1/PanDerm#17) flag potential overlap between
+    base pretraining corpora and HAM10000/DermaMNIST. Treat HAM10000 probe
+    results as potentially optimistic unless checkpoint manifest exclusion is
+    independently verified.
+  weights_path: null
+
+evaluation:
+  bootstrap_samples: 500
+  mc_dropout_samples: 8
+  target_melanoma_sensitivity: 0.90
+  calibration_bins: 10
+  gradcam_per_bucket: 2
+
+deployment:
+  artifacts_dir: artifacts
+  model_dir: artifacts/models
+  report_dir: artifacts/reports
+  onnx_opset: 17
+  onnx_parity_atol: 0.001
+  max_upload_bytes: 5242880
+  allowed_mime_types: ["image/jpeg", "image/png", "image/webp"]
+  benchmark_warmup: 5
+  benchmark_iters: 30
+  mlflow_tracking_uri: file:./mlruns
+  mlflow_experiment: dermoscopy-research

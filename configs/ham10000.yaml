@@ -1,0 +1,70 @@
+# Real HAM10000 configuration (drop raw files in data/raw/ham10000 and external in data/raw/external)
+project:
+  name: dermoscopy-mlops-ham10000
+  mode: real
+  seed: 42
+data:
+  dataset_name: HAM10000
+  is_synthetic: false
+  metadata_csv: data/raw/ham10000/HAM10000_metadata.csv
+  image_dir: data/raw/ham10000/images
+  external_metadata_csv: data/raw/external/metadata.csv
+  external_image_dir: data/raw/external/images
+  image_size: 224
+  n_splits: 5
+  test_size: 0.2
+training:
+  model_name: resnet18
+  pretrained: true
+  use_multimodal: false
+  loss_name: weighted_ce
+  epochs: 15
+  batch_size: 32
+  learning_rate: 0.0003
+  amp: true
+ablation:
+  screen_folds: 2
+  confirm_folds: 5
+  leakage_seeds: [42, 43, 44, 45, 46]
+  ensemble_bootstrap_samples: 1000
+  experiments:
+    - name: baseline_resnet18_ce
+      model_name: resnet18
+      loss_name: ce
+      use_augmentation: false
+      use_multimodal: false
+      image_size: 224
+    - name: resnet18_weighted_ce_aug
+      model_name: resnet18
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 224
+    - name: resnet18_focal_aug
+      model_name: resnet18
+      loss_name: focal
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 224
+    - name: convnext_tiny_weighted_ce_aug
+      model_name: convnext_tiny
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 224
+    - name: swin_tiny_weighted_ce_aug
+      model_name: swin_tiny
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: false
+      image_size: 224
+    - name: multimodal_convnext_late_fusion
+      model_name: convnext_tiny
+      loss_name: weighted_ce
+      use_augmentation: true
+      use_multimodal: true
+      image_size: 224
+evaluation:
+  bootstrap_samples: 1000
+  mc_dropout_samples: 20
+  gradcam_per_bucket: 4
