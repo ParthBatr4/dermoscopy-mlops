@@ -1,3 +1,4 @@
+
 """Classification metrics and lesion-grouped bootstrap 95% confidence intervals."""
 
 from __future__ import annotations
@@ -54,8 +55,13 @@ def compute_classification_metrics(
         macro_auroc = float("nan")
 
     precision, recall, f1_per, support = precision_recall_fscore_support(
-        y_true, y_pred, labels=list(range(n_classes)), zero_division=0
+        y_true,
+        y_pred,
+        labels=list(range(n_classes)),
+        average=None,
+        zero_division=0,
     )
+
     per_class = {
         cls_name: {
             "precision": float(precision[i]),
@@ -69,10 +75,12 @@ def compute_classification_metrics(
     pos_idx = classes.index(positive_class)
     y_pos_true = (y_true == pos_idx).astype(int)
     y_pos_pred = (y_pred == pos_idx).astype(int)
+
     tp = int(((y_pos_true == 1) & (y_pos_pred == 1)).sum())
     fn = int(((y_pos_true == 1) & (y_pos_pred == 0)).sum())
     tn = int(((y_pos_true == 0) & (y_pos_pred == 0)).sum())
     fp = int(((y_pos_true == 0) & (y_pos_pred == 1)).sum())
+
     mel_sens = float(tp / (tp + fn)) if (tp + fn) > 0 else float("nan")
     mel_spec = float(tn / (tn + fp)) if (tn + fp) > 0 else float("nan")
 
@@ -123,6 +131,7 @@ def grouped_bootstrap_cis(
         "melanoma_sensitivity",
         "melanoma_specificity",
     )
+
     samples: dict[str, list[float]] = {k: [] for k in tracked_keys}
 
     for _ in range(n_bootstrap):
@@ -131,22 +140,42 @@ def grouped_bootstrap_cis(
             idx = np.concatenate([group_to_indices[g] for g in chosen])
         else:
             idx = rng.integers(0, len(y_true), size=len(y_true))
-        m = compute_classification_metrics(y_true[idx], probs[idx], classes, positive_class)
+
+        m = compute_classification_metrics(
+            y_true[idx],
+            probs[idx],
+            classes,
+            positive_class,
+        )
+
         for k in tracked_keys:
             val = float(m[k])
             if not np.isnan(val):
                 samples[k].append(val)
 
-    point = compute_classification_metrics(y_true, probs, classes, positive_class)
+    point = compute_classification_metrics(
+        y_true,
+        probs,
+        classes,
+        positive_class,
+    )
+
     cis: dict[str, dict[str, float]] = {}
+
     for k in tracked_keys:
         vals = np.asarray(samples[k], dtype=float)
+
         if len(vals) == 0:
-            cis[k] = {"point": float(point[k]), "ci_low": float("nan"), "ci_high": float("nan")}
+            cis[k] = {
+                "point": float(point[k]),
+                "ci_low": float("nan"),
+                "ci_high": float("nan"),
+            }
         else:
             cis[k] = {
                 "point": float(point[k]),
                 "ci_low": float(np.percentile(vals, 2.5)),
                 "ci_high": float(np.percentile(vals, 97.5)),
             }
+
     return cis

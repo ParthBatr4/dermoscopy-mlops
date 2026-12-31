@@ -36,3 +36,9 @@ mlflow.db
 .DS_Store
 Thumbs.db
 *.log
+
+# Local machine-specific configurations
+configs/*.local.yaml
+
+# Local recovery backups
+*.backup

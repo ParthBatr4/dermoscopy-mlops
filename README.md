@@ -1,107 +1,437 @@
 # Dermoscopy MLOps Research Pipeline
 
 > **DISCLAIMER: RESEARCH PROJECT ONLY — NOT A MEDICAL DEVICE.**
-> Outputs from this repository, API, and UI are strictly for academic research and software benchmarking. Do **not** use them for clinical diagnosis, treatment, or patient triage.
+>
+> This repository is intended exclusively for academic research, experimentation, and software benchmarking. Its predictions must not be used for clinical diagnosis, treatment decisions, or patient triage.
 
-Reproducible, modular PyTorch MLOps pipeline for multi-class dermoscopy skin lesion classification (`akiec`, `bcc`, `bkl`, `df`, `mel`, `nv`, `vasc`), designed around strict leakage prevention, reliability evaluation, calibration, selective prediction, ONNX export, and stateless deployment.
+A reproducible, modular PyTorch MLOps pipeline for seven-class dermoscopic skin-lesion image classification. The project focuses on data leakage prevention, lesion-level splitting, model evaluation, probability calibration, robustness testing, explainability, ONNX deployment, and inference benchmarking.
+
+**Primary dataset:** HAM10000
+**Primary model:** ResNet18
+**Task:** Seven-class image classification
+
+Classes: `akiec`, `bcc`, `bkl`, `df`, `mel`, `nv`, `vasc`.
 
 ---
 
-## Architecture
+## 1. Project Architecture
 
 ```mermaid
-flowchart LR
-    A["Raw HAM10000 / External OR Deterministic Synthetic Data"] --> B["audit (SHA-256 manifest)"]
-    B --> C["split (StratifiedGroupKFold on lesion_id)"]
-    C --> D["leakage (naive vs grouped, dev only)"]
-    C --> E["ablate (2-fold screen, 5-fold confirm, PanDerm audit, ensemble gate)"]
-    E --> F["train (CV + val-only Temp Scaling & Referral Threshold)"]
-    F --> G["evaluate (single held-out test, CIs, slices, robustness, external, Grad-CAM)"]
-    F --> H["export (ONNX FP32 parity, INT8 quant, p50/p95 latency)"]
-    G --> I["report (plots + EVALUATION_REPORT.md)"]
-    H --> I
-    F --> J["FastAPI (/predict, /health) & Streamlit UI (shared preprocessing)"]
+flowchart TD
+    A["HAM10000 / External Dataset / Synthetic Benchmark"]
+    A --> B["Data Audit and SHA-256 Manifest"]
+    B --> C["Stratified Group Splitting by Lesion ID"]
+    C --> D["Leakage Analysis"]
+    C --> E["Model Ablation and Selection"]
+    E --> F["Cross-Validation and Training"]
+    F --> G["Validation-Only Calibration"]
+    G --> H["Held-Out Test Evaluation"]
+    H --> I["Confidence Intervals and Robustness"]
+    H --> J["Grad-CAM and Explainability"]
+    G --> K["ONNX FP32 Export and INT8 Quantization"]
+    I --> L["Evaluation Report and Figures"]
+    J --> L
+    K --> L
+    G --> M["FastAPI and Streamlit Deployment"]
 ```
 
-## Quick Start
+### Main engineering components
 
-### 1. Install
+- **Data auditing:** Dataset validation, image-path resolution, metadata checks, and SHA-256 manifests.
+- **Leakage prevention:** Lesion-level grouped splitting to prevent images belonging to the same lesion from appearing across different partitions.
+- **Model experimentation:** Configurable model architectures, loss functions, augmentation, and ablation experiments.
+- **Training:** PyTorch-based training and cross-validation.
+- **Calibration:** Temperature scaling using validation data.
+- **Evaluation:** Held-out testing, classification metrics, lesion-grouped bootstrap confidence intervals, and robustness experiments.
+- **Explainability:** Grad-CAM visualizations.
+- **Deployment:** ONNX FP32 export, INT8 quantization, FastAPI, and Streamlit.
+- **Reporting:** Generated evaluation reports, reliability diagrams, confusion matrices, and other figures.
+
+---
+
+## 2. Repository Structure
+
+```text
+dermoscopy-mlops/
+│
+├── configs/
+│   ├── base.yaml
+│   ├── ham10000.yaml
+│   └── smoke.yaml
+│
+├── data/
+│   ├── raw/
+│   ├── synthetic/
+│   └── manifests/
+│
+├── docs/
+│   ├── DATA_CARD.md
+│   ├── MODEL_CARD.md
+│   ├── MONITORING_PLAN.md
+│   └── INTERVIEW_GUIDE.md
+│
+├── src/
+│   └── dermoscopy/
+│       ├── data/
+│       ├── models/
+│       ├── training/
+│       ├── evaluation/
+│       ├── deployment/
+│       └── reporting/
+│
+├── tests/
+├── artifacts/
+├── Dockerfile
+├── pyproject.toml
+└── README.md
+```
+
+Generated datasets, model checkpoints, and experiment artifacts are not bundled in the repository.
+
+---
+
+## 3. Installation
+
+Clone the repository:
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd dermoscopy-mlops
+```
+
+Create and activate a virtual environment:
+
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate  |  Linux/macOS: source .venv/bin/activate
-pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision  # or CUDA wheel
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install PyTorch (CPU example):
+
+```bash
+pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+```
+
+For GPU acceleration, install the appropriate PyTorch build for your CUDA environment.
+
+Install the project and development dependencies:
+
+```bash
 pip install -e ".[dev,ui]"
 ```
 
-### 2. One-Command End-to-End Run (Synthetic Benchmark)
+---
+
+## 4. Running the Pipeline
+
+### A. Synthetic pipeline benchmark
+
+The repository includes a deterministic synthetic dataset generator for testing pipeline functionality without downloading HAM10000.
+
 ```bash
 python -m dermoscopy.cli all --config configs/smoke.yaml
 ```
-This runs: `synthetic` → `audit` → `split` → `leakage` → `ablate` → `train` → `evaluate` → `export` → `report`.
 
-### 3. Run on Real HAM10000 Data
-Place the official Harvard Dataverse files (`doi:10.7910/DVN/DBW86T`) at:
-- `data/raw/ham10000/HAM10000_metadata.csv`
-- `data/raw/ham10000/images/*.jpg`
+The end-to-end command executes the configured pipeline stages:
 
-Optional external validation dataset (evaluated with zero retraining):
-- `data/raw/external/metadata.csv`
-- `data/raw/external/images/*.jpg`
+`synthetic → audit → split → leakage → ablate → train → evaluate → export → report`
 
-Then run:
+Synthetic benchmark results must not be interpreted as real-world medical performance.
+
+### B. Real HAM10000 dataset
+
+The real-data experiment uses the HAM10000 dataset.
+
+Dataset source:
+
+[HAM10000 — Harvard Dataverse](https://doi.org/10.7910/DVN/DBW86T)
+
+Download the dataset and arrange the files as follows:
+
+```text
+data/
+└── raw/
+    └── ham10000/
+        ├── HAM10000_metadata.csv
+        └── images/
+            ├── ISIC_0024306.jpg
+            ├── ISIC_0024307.jpg
+            └── ...
+```
+
+The repository does not distribute the dataset.
+
+Optional external validation data can be placed under:
+
+```text
+data/
+└── raw/
+    └── external/
+        ├── metadata.csv
+        └── images/
+```
+
+The external dataset must follow the metadata and image-ID schema expected by the pipeline.
+
+Run the real-data experiment:
+
 ```bash
 python -m dermoscopy.cli all --config configs/ham10000.yaml
 ```
 
-### 4. Serve API & Demo UI
-```bash
-# FastAPI (uploads processed in memory only; never saved to disk)
-uvicorn dermoscopy.deployment.api:app --host 127.0.0.1 --port 8000
+**Important:** The public configuration assumes the dataset is stored under `data/raw/ham10000`. If your dataset is stored elsewhere, edit the `metadata_csv` and `image_dir` fields in your local configuration.
 
-# Streamlit UI (top-3 calibrated probabilities, Grad-CAM, referral flag, disclaimer)
-streamlit run src/dermoscopy/deployment/ui.py
-```
-
-### 5. Lint, Type Check, and Test
-```bash
-ruff check src tests
-mypy src
-pytest
-```
+Do not commit machine-specific dataset paths.
 
 ---
 
-## Documentation
-- [Model Card](docs/MODEL_CARD.md) — architecture, PanDerm license (`CC-BY-NC`) & HAM10000 overlap check (`SiyuanYan1/PanDerm#17`), limitations.
-- [Data Card](docs/DATA_CARD.md) — HAM10000 schema, synthetic benchmark properties, missing skin-tone label caveat.
-- [Monitoring Plan](docs/MONITORING_PLAN.md) — input drift, confidence/calibration drift, referral rate monitoring.
-- [Interview Guide & Resume Bullets](docs/INTERVIEW_GUIDE.md) — grounded engineering bullets + 10 interview Q&As.
+## 5. Real HAM10000 Evaluation Results
 
-## Docker Note
-A multi-stage/non-root `Dockerfile` is included, **but Docker was not installed in the build environment, so the Docker image is untested locally.**
+The following results were obtained from the real HAM10000 experiment using ResNet18.
 
-## Verified Results & Artifacts (`[SYNTHETIC BENCHMARK]`, `configs/smoke.yaml`)
+### Held-out test performance
 
-> **Important:** The numbers below were produced by running `python -m dermoscopy.cli all --config configs/smoke.yaml` on the built-in **deterministic synthetic benchmark** (263 dev images / 105 lesions; 86 external images / 35 lesions; CPU PyTorch `2.16.0+cpu`, `tiny_cnn`, 2 epochs). They validate pipeline correctness, **not** clinical accuracy on real HAM10000 data.
+Test set: 2,004 images. Confidence intervals use lesion-grouped bootstrap evaluation at 95%.
 
-- **Held-out test (`n=53`, 21 lesions, 95% lesion-grouped bootstrap CIs):**
-  - Balanced accuracy: `0.5292` (95% CI `[0.4353, 0.7346]`)
-  - Macro F1: `0.4856` (95% CI `[0.3673, 0.7332]`)
-  - Macro AUROC: `0.8239` (95% CI `[0.7596, 0.8800]`)
-  - Melanoma sensitivity: `1.0000` (95% CI `[1.0000, 1.0000]`) | specificity: `0.7674` (95% CI `[0.6471, 0.8658]`)
-- **Calibration (OOF-fitted temperature `T = 0.406`):** ECE `0.3027 -> 0.1978` | Brier `0.6989 -> 0.6150` | NLL `1.5318 -> 1.3306`
-- **Leakage experiment (dev only, seeds 42 & 43):** mean overlapping lesions in naive val = `33.0`; mean naive balanced accuracy = `0.3357` vs grouped = `0.4122` (gap `-0.0765 ± 0.0399` — noisy under 2 epochs/small sample; rerun on real HAM10000 with 5 seeds)
-- **Ablation screening (2 folds) → winner `tiny_cnn_weighted_aug`:** `tiny_cnn_ce` (`0.3291`), `tiny_cnn_weighted_aug` (`0.4946`), `tiny_cnn_multimodal` (`0.3832`); ensemble gate **rejected** (`Δ=-0.0524`, 95% CI `[-0.1059, +0.0178]`)
-- **External validation (zero retraining):** balanced accuracy `0.4877`, macro F1 `0.4235`, melanoma sensitivity `1.0000`
-- **ONNX export & INT8 trade-off (CPU):**
-  - PyTorch (`0.100 MB`): p50 `0.63 ms`, p95 `0.80 ms`
-  - ONNX FP32 (`0.094 MB`): p50 `0.15 ms`, p95 `0.23 ms`, parity `max_abs_diff = 1.91e-06` (`PASS`), test balanced accuracy `0.5292`
-  - ONNX INT8 dynamic (`0.032 MB`): p50 `1.49 ms`, p95 `19.29 ms` (3× smaller, same accuracy `0.5292`, slower p95 on CPU dynamic quant kernels), test balanced accuracy `0.5292`
-- **Generated plots (under `artifacts/reports/`):** `confusion_matrix.png`, `reliability_diagram.png`, `selective_prediction.png`, `gradcam_gallery.png`, and `EVALUATION_REPORT.md`
-- **Checks passing:** `ruff check src tests`, `mypy src` (0 issues in 35 source files), `pytest` (19/19 passed)
+| Metric | Result | 95% Confidence Interval |
+|---|---:|---:|
+| Balanced Accuracy | **0.6682** | 0.6202–0.7206 |
+| Macro F1 | **0.5771** | 0.5305–0.6178 |
+| Macro AUROC | **0.9386** | 0.9263–0.9506 |
+| Melanoma Sensitivity | **0.5856** | 0.5102–0.6667 |
+| Melanoma Specificity | **0.9052** | 0.8880–0.9213 |
 
-## Limitations
-- **Real HAM10000 results pending:** Raw patient data is not bundled in this repository; synthetic smoke runs validate pipeline correctness only and are never clinical performance claims.
-- **No skin-tone fairness claims:** Reliable skin-tone / Fitzpatrick annotations are absent.
-- **PanDerm weights not bundled:** Gated under `CC-BY-NC` non-commercial academic license; potential HAM10000 pretraining overlap flagged in `SiyuanYan1/PanDerm#17`.
-- **Forbidden features enforced:** `dx_type`, `lesion_id`, and `image_id` are strictly blocked from model inputs.
+### Per-class performance
+
+The current evaluation report provides aggregate metrics and melanoma-specific sensitivity and specificity. Per-class F1 scores and individual class sample counts are not included in the published evaluation report, so they are intentionally omitted here.
+
+### Probability calibration
+
+Temperature scaling was applied using validation data.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Expected Calibration Error | 0.0589 | **0.0222** |
+| Brier Score | 0.3590 | **0.3520** |
+| Negative Log-Likelihood | 0.6983 | **0.6685** |
+
+Learned temperature: `1.3701`.
+
+These results indicate improved probability calibration on the evaluated data; they do not establish clinical reliability.
+
+---
+
+## 6. Leakage and Robustness Analysis
+
+### Leakage experiment
+
+A development-only comparison was performed between naive image-level splitting and lesion-grouped splitting.
+
+| Measurement | Result |
+|---|---:|
+| Mean naive validation balanced accuracy | 0.7580 |
+| Mean grouped validation balanced accuracy | 0.7263 |
+| Mean difference | +0.0317 |
+| Standard deviation of difference | 0.0287 |
+| Mean overlapping lesions in naive validation | 575.4 |
+
+This experiment illustrates why lesion-level grouping matters: multiple images of the same lesion can otherwise cross dataset partitions and make evaluation less representative.
+
+These are development-only results, not held-out test metrics.
+
+### Robustness experiments
+
+The model was evaluated under image perturbations, including blur, brightness changes, color changes, and JPEG compression.
+
+| Condition | Balanced Accuracy | Macro F1 |
+|---|---:|---:|
+| Clean | 0.6683 | 0.5773 |
+| Gaussian blur | 0.6376 | 0.5500 |
+| Brightness 0.65× | 0.4624 | 0.4564 |
+| Brightness 1.35× | 0.5867 | 0.4505 |
+| Color 0.5× | 0.5778 | 0.4368 |
+| Color 1.5× | 0.6405 | 0.5646 |
+| JPEG quality 25 | 0.6480 | 0.5588 |
+| JPEG quality 10 | 0.5126 | 0.4302 |
+
+These are experimental stress tests. They demonstrate sensitivity to certain image transformations and should not be interpreted as a complete assessment of real-world distribution shifts.
+
+---
+
+## 7. Model Export and Inference Benchmarking
+
+The trained ResNet18 model was exported to ONNX FP32 and dynamically quantized to INT8.
+
+### Model size and inference latency
+
+| Runtime / Format | Device | Model Size | P50 Latency | P95 Latency |
+|---|---|---:|---:|---:|
+| PyTorch FP32 | CPU | 42.72 MB | 22.75 ms | 28.12 ms |
+| PyTorch FP32 | GPU | 42.72 MB | 3.04 ms | 6.31 ms |
+| ONNX FP32 | CPU | 42.64 MB | 8.10 ms | 8.97 ms |
+| ONNX INT8 | CPU | 10.72 MB | 145.06 ms | 160.20 ms |
+
+### Export validation
+
+- ONNX FP32 export: Passed.
+- FP32 numerical parity: Passed.
+- Maximum absolute difference: `7.15e-07`.
+- INT8 quantization: Completed.
+- INT8 inference: Passed.
+- INT8 test evaluation: Completed on 2,004 samples.
+
+### INT8 accuracy comparison
+
+| Metric | Result |
+|---|---:|
+| ONNX FP32 balanced accuracy | 0.6682 |
+| ONNX INT8 balanced accuracy | 0.6686 |
+| Model size reduction | Approximately 74.9% |
+
+**Important performance observation:** INT8 reduced model size considerably but was slower than FP32 ONNX inference on the tested CPU. Quantization does not guarantee faster inference; performance depends on the hardware and runtime implementation.
+
+Latency measurements are environment-dependent and should not be treated as universal benchmarks. CPU and GPU results are measured on different execution devices and should be interpreted accordingly.
+
+---
+
+## 8. Generated Reports and Visualizations
+
+The evaluation pipeline generates the following files under `artifacts/reports/`:
+
+- `EVALUATION_REPORT.md`
+- `confusion_matrix.png`
+- `reliability_diagram.png`
+- `selective_prediction.png`
+- `gradcam_gallery.png`
+
+The evaluation report contains the measured metrics, confidence intervals, calibration results, leakage analysis, robustness experiments, export measurements, and limitations.
+
+Artifacts are generated locally and are not automatically committed to Git.
+
+---
+
+## 9. API and Interactive Demo
+
+### FastAPI
+
+Start the API:
+
+```bash
+uvicorn dermoscopy.deployment.api:app --host 127.0.0.1 --port 8000
+```
+
+Health endpoint:
+
+```text
+GET /health
+```
+
+Prediction endpoint:
+
+```text
+POST /predict
+```
+
+The API supports image-based inference using the available deployment model.
+
+### Streamlit
+
+Start the interactive UI:
+
+```bash
+streamlit run src/dermoscopy/deployment/ui.py
+```
+
+The interface includes:
+
+- Top-three predicted classes.
+- Calibrated class probabilities.
+- Grad-CAM visualization.
+- Referral flag.
+- Research disclaimer.
+
+The trained deployment artifacts must be available locally before using the API or UI.
+
+---
+
+## 10. Development and Testing
+
+Run Ruff:
+
+```bash
+python -m ruff check .
+```
+
+Run the test suite:
+
+```bash
+python -m pytest
+```
+
+The current project verification recorded:
+
+- Ruff: all checks passed.
+- Pytest: **22 passed**.
+
+---
+
+## 11. Documentation
+
+Additional project documentation:
+
+- [Model Card](docs/MODEL_CARD.md) — model architecture, intended use, limitations, and PanDerm-related considerations.
+- [Data Card](docs/DATA_CARD.md) — dataset schema, synthetic benchmark, and data limitations.
+- [Monitoring Plan](docs/MONITORING_PLAN.md) — input drift, calibration monitoring, and referral-rate monitoring.
+- [Interview Guide](docs/INTERVIEW_GUIDE.md) — technical explanations and project interview preparation.
+
+---
+
+## 12. Synthetic Pipeline Benchmark
+
+The project includes a deterministic synthetic-data workflow for testing the end-to-end pipeline without downloading HAM10000.
+
+Run it using:
+
+```bash
+python -m dermoscopy.cli all --config configs/smoke.yaml
+```
+
+Synthetic benchmark outputs are intended for software and workflow validation only. They must not be interpreted as real-data model performance or evidence of medical effectiveness.
+
+---
+
+## 13. Limitations and Responsible Use
+
+- **Research only:** This project is not a medical device and has not been clinically validated.
+- **Class imbalance:** HAM10000 contains substantially different sample counts across lesion classes.
+- **Melanoma sensitivity:** The measured held-out melanoma sensitivity is limited and does not support clinical use.
+- **Skin-tone evaluation:** Reliable skin-tone or Fitzpatrick annotations are not available for making fairness claims.
+- **External generalization:** Performance on other institutions, devices, populations, and acquisition conditions requires independent validation.
+- **PanDerm:** Optional pretrained-model investigations require attention to the applicable `CC-BY-NC` license and potential HAM10000 pretraining overlap.
+- **Forbidden features:** `dx_type`, `lesion_id`, and `image_id` must not be used as model inputs.
+- **Quantization:** INT8 performance depends on the inference hardware and runtime.
+
+All predictions and visualizations are experimental outputs and must not be used to make medical decisions.
+
+---
+
+## 14. License and Dataset Attribution
+
+HAM10000 is distributed through Harvard Dataverse. Users should review and comply with the dataset's applicable terms and attribution requirements before downloading or using it.
+
+Any third-party pretrained weights, datasets, and assets used in experiments remain subject to their respective licenses.
+
+---
+
+**Project scope:** Applied computer vision, machine learning engineering, reproducible experimentation, model evaluation, calibration, robustness analysis, and deployment-oriented MLOps.

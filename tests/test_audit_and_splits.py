@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from dermoscopy.config import AppConfig
-from dermoscopy.data.audit import run_audit
+from dermoscopy.data.audit import resolve_image_path, run_audit
 from dermoscopy.data.splits import (
     create_splits,
     make_grouped_dev_split,
@@ -64,3 +64,32 @@ def test_naive_split_creates_overlap_while_grouped_does_not(synthetic_config: Ap
 def test_verify_zero_group_overlap_raises_on_leak() -> None:
     with pytest.raises(ValueError, match="Group leakage detected"):
         verify_zero_group_overlap(pd.Series(["L1", "L2"]), pd.Series(["L2", "L3"]))
+
+def test_resolve_image_path_finds_root_and_nested_images(tmp_path: Path) -> None:
+    root_image = tmp_path / "root_image.jpg"
+    nested_dir = tmp_path / "part_a"
+    nested_dir.mkdir()
+    nested_image = nested_dir / "nested_image.png"
+
+    root_image.touch()
+    nested_image.touch()
+
+    assert resolve_image_path(tmp_path, "root_image") == root_image
+    assert resolve_image_path(tmp_path, "nested_image") == nested_image
+
+
+def test_resolve_image_path_returns_none_for_missing_image(tmp_path: Path) -> None:
+    assert resolve_image_path(tmp_path, "missing_image") is None
+
+
+def test_resolve_image_path_rejects_ambiguous_filenames(tmp_path: Path) -> None:
+    first_dir = tmp_path / "part_a"
+    second_dir = tmp_path / "part_b"
+    first_dir.mkdir()
+    second_dir.mkdir()
+
+    (first_dir / "duplicate.jpg").touch()
+    (second_dir / "duplicate.jpg").touch()
+
+    with pytest.raises(ValueError, match="Ambiguous image ID"):
+        resolve_image_path(tmp_path, "duplicate")
